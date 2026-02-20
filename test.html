@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AssetCare | Secure Graph Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+        
+        :root {
+            --primary: #10b981; /* Emerald Green */
+            --accent: #f59e0b;  /* Gold/Amber */
+            --bg: #010409;
+            --card-bg: rgba(6, 18, 14, 0.8);
+            --border-soft: rgba(16, 185, 129, 0.1);
+            --text-dark: #f8fafc;
+            --danger: #ef4444;
+            --midnight: #010409;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-dark);
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(16, 185, 129, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(245, 158, 11, 0.03) 0%, transparent 40%);
+        }
+
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* Premium Background Animation */
+        .animated-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .bg-circle {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.08) 0%, transparent 70%);
+            animation: floatCircle 20s infinite alternate ease-in-out;
+        }
+
+        @keyframes floatCircle {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(100px, 50px) scale(1.2); }
+        }
+
+        /* Floating Background Icons */
+        .floating-icon {
+            position: absolute;
+            color: var(--primary);
+            opacity: 0.04;
+            animation: drift var(--duration) linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes drift {
+            from { transform: translate(var(--x-start), var(--y-start)) rotate(0deg); }
+            to { transform: translate(var(--x-end), var(--y-end)) rotate(360deg); }
+        }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(16, 185, 129, 0.2); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(16, 185, 129, 0.4); }
+
+        @keyframes scanBeam {
+            0% { transform: translateY(-100%); opacity: 0; }
+            50% { opacity: 0.5; }
+            100% { transform: translateY(400%); opacity: 0; }
+        }
+        .scan-beam {
+            position: absolute;
+            height: 2px;
+            width: 100%;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+            box-shadow: 0 0 30px var(--primary);
+            animation: scanBeam 5s ease-in-out infinite;
+        }
+
+        .bento-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-soft);
+            box-shadow: 0 8px 32px -10px rgba(0, 0, 0, 0.8);
+            transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .bento-card:hover {
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.9);
+            transform: translateY(-6px) scale(1.01);
+            border-color: rgba(16, 185, 129, 0.3);
+            background: rgba(8, 25, 20, 0.9);
+        }
+
+        .drop-zone {
+            border: 2px dashed rgba(16, 185, 129, 0.15);
+            background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%2310b981' fill-opacity='0.03' fill-rule='evenodd'%3E%3Cpath d='M0 40L40 0H20L0 20M40 40V20L20 40'/%3E%3C/g%3E%3C/svg%3E");
+            transition: all 0.3s ease;
+        }
+        .drop-zone--over {
+            border-color: var(--primary);
+            background-color: rgba(16, 185, 129, 0.05);
+            transform: scale(1.02);
+            box-shadow: 0 0 40px rgba(16, 185, 129, 0.1);
+        }
+
+        .tab-active {
+            background-color: var(--primary);
+            color: #010409;
+            box-shadow: 0 0 30px rgba(16, 185, 129, 0.3);
+            font-weight: 800;
+        }
+
+        .node-label {
+            font-size: 11px;
+            font-weight: 700;
+            fill: #94a3b8;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .node-group:hover .node-label { opacity: 1; }
+
+        .link { transition: stroke 0.3s ease, stroke-width 0.3s ease; }
+        .node-suspicious { filter: drop-shadow(0 0 20px rgba(239, 68, 68, 0.7)); }
+        
+        .grid-pattern {
+            background-image: linear-gradient(rgba(16, 185, 129, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(16, 185, 129, 0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+
+        /* Staggered entry animation */
+        .animate-stagger > * {
+            opacity: 0;
+            transform: translateY(30px);
+            animation: entryFade 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes entryFade {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Money Glow Effect */
+        .money-glow {
+            text-shadow: 0 0 15px rgba(16, 185, 129, 0.5);
+        }
+    </style>
+</head>
+<body class="selection:bg-emerald-500/30">
+
+    <!-- Background Animation Layer -->
+    <div id="iconBg" class="animated-bg">
+        <div class="bg-circle" style="width: 600px; height: 600px; top: -10%; left: -10%;"></div>
+        <div class="bg-circle" style="width: 800px; height: 800px; bottom: -20%; right: -10%; animation-delay: -5s;"></div>
+        <div class="bg-circle" style="width: 400px; height: 400px; top: 40%; right: 20%; animation-delay: -10s;"></div>
+        <!-- Icons are injected via JavaScript -->
+    </div>
+
+    <header class="bg-slate-950/40 backdrop-blur-3xl border-b border-emerald-900/30 sticky top-0 z-50">
+        <div class="max-w-[1700px] mx-auto px-10 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-5">
+                <div class="bg-emerald-500 p-2.5 rounded-xl shadow-[0_0_30px_rgba(16,185,129,0.4)]">
+                    <i data-lucide="shield-check" class="w-6 h-6 text-slate-950"></i>
+                </div>
+                <div class="flex flex-col border-l border-emerald-900/50 pl-5">
+                    <h1 class="text-xl font-black text-white tracking-tighter uppercase leading-none italic money-glow">AssetCare</h1>
+                    <p class="text-[9px] font-bold text-emerald-500 tracking-[0.5em] uppercase mt-1">Institutional Intelligence</p>
+                </div>
+            </div>
+            
+            <div id="navControls" class="hidden flex items-center gap-8">
+                <div class="flex items-center gap-5 text-[10px] font-bold text-slate-400 uppercase tracking-widest pr-8 border-r border-emerald-900/50">
+                    <span class="flex items-center gap-2 text-emerald-400 font-extrabold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_12px_#10b981]"></span>
+                        VAULT ENCRYPTED
+                    </span>
+                </div>
+                <button id="downloadReport" class="flex items-center gap-2.5 px-6 py-2.5 bg-emerald-500 hover:bg-emerald-400 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-950 transition-all shadow-[0_0_25px_rgba(16,185,129,0.3)] hover:scale-105">
+                    <i data-lucide="award" class="w-4 h-4"></i> Export Audit
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-[1700px] mx-auto p-10">
+        
+        <!-- Welcome State -->
+        <div id="welcomeState" class="flex flex-col items-center justify-center min-h-[75vh] animate-stagger">
+            <div class="relative w-40 h-40 bg-slate-900 rounded-[3rem] border border-emerald-900/30 flex items-center justify-center shadow-2xl mb-12 overflow-hidden" style="animation-delay: 0.1s">
+                <div class="scan-beam"></div>
+                <i data-lucide="landmark" class="w-16 h-16 text-emerald-500"></i>
+            </div>
+
+            <div class="text-center space-y-4 mb-16" style="animation-delay: 0.2s">
+                <h2 class="text-7xl font-black text-white tracking-tighter uppercase">Asset<span class="text-emerald-500 italic">Care.</span></h2>
+                <p class="text-slate-400 text-xl font-medium tracking-tight max-w-2xl mx-auto opacity-90 leading-relaxed">
+                    Safeguarding institutional assets through <span class="text-emerald-400 font-bold">Quantum Graph Analysis</span> and real-time forensic mapping.
+                </p>
+            </div>
+
+            <div id="dropZone" class="drop-zone w-full max-w-2xl p-24 rounded-[4rem] bg-emerald-950/10 backdrop-blur-md shadow-3xl flex flex-col items-center cursor-pointer group border-emerald-900/20 hover:border-emerald-500/50 transition-all duration-700" style="animation-delay: 0.3s">
+                <div class="w-24 h-24 bg-emerald-950/30 rounded-full flex items-center justify-center text-emerald-900 mb-8 group-hover:scale-110 group-hover:bg-emerald-500/10 group-hover:text-emerald-400 transition-all duration-500 border border-emerald-900/20">
+                    <i data-lucide="database" class="w-12 h-12"></i>
+                </div>
+                <p class="text-2xl font-bold text-white tracking-tight">Access Financial Data</p>
+                <p class="text-[11px] text-emerald-600/60 font-black mt-3 mb-10 uppercase tracking-[0.4em]">Proprietary Ledger Import (CSV)</p>
+                
+                <label class="px-14 py-5 bg-emerald-500 text-slate-950 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] cursor-pointer hover:bg-emerald-400 shadow-[0_0_30px_rgba(16,185,129,0.4)] transition-all transform hover:-translate-y-1">
+                    Authenticate Ledger
+                    <input type="file" id="csvUpload" accept=".csv" class="hidden">
+                </label>
+            </div>
+            <div id="errorBox" class="hidden mt-10 text-rose-400 font-mono text-xs bg-rose-950/30 px-8 py-4 rounded-2xl border border-rose-900 shadow-sm whitespace-pre-line"></div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loadingState" class="hidden flex flex-col items-center justify-center py-40">
+            <div class="w-24 h-24 border-[10px] border-emerald-900/30 border-t-emerald-500 rounded-full animate-spin mb-10 shadow-[0_0_40px_rgba(16,185,129,0.2)]"></div>
+            <h3 class="text-2xl font-black text-white tracking-tighter uppercase">Initializing Deep Scan</h3>
+            <p class="text-emerald-600 text-[10px] font-black tracking-[0.6em] uppercase mt-2">Traversing Transaction Nodes & Liquidity Paths...</p>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div id="dashboard" class="hidden space-y-10 animate-stagger">
+            
+            <!-- Metrics Row -->
+            <div id="metricContainer" class="grid grid-cols-1 md:grid-cols-3 gap-8"></div>
+
+            <div class="grid grid-cols-12 gap-10">
+                <!-- Sidebar -->
+                <div class="col-span-12 lg:col-span-3 space-y-10">
+                    <div class="bento-card rounded-[3.5rem] h-[850px] flex flex-col overflow-hidden">
+                        <div class="p-10 border-b border-emerald-900/20 bg-emerald-950/20 flex justify-between items-center">
+                            <span class="text-[11px] font-black uppercase tracking-[0.4em] text-emerald-600 italic">Live Audit Stream</span>
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_#10b981]"></span>
+                                <span class="text-[9px] font-bold text-emerald-800 uppercase">Secure</span>
+                            </div>
+                        </div>
+                        <div id="riskQueue" class="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-5 bg-transparent"></div>
+                    </div>
+                </div>
+
+                <!-- Main Section -->
+                <div class="col-span-12 lg:col-span-9 space-y-10">
+                    
+                    <div class="bento-card rounded-[4rem] relative min-h-[850px] overflow-hidden grid-pattern">
+                        <!-- Custom Tab Navigation -->
+                        <div class="absolute top-10 left-10 z-10 flex gap-3 p-2 bg-emerald-950/40 backdrop-blur-2xl rounded-2xl border border-emerald-900/30 shadow-2xl">
+                            <button id="btnVisual" class="px-10 py-4 rounded-xl text-[11px] font-black tracking-[0.2em] tab-active uppercase transition-all">Topology Map</button>
+                            <button id="btnLedger" class="px-10 py-4 rounded-xl text-[11px] font-black tracking-[0.2em] text-emerald-800 uppercase transition-all hover:text-emerald-400">Ring Ledger</button>
+                        </div>
+
+                        <!-- Graph Canvas -->
+                        <div id="visualArea" class="h-[850px] w-full"></div>
+                        
+                        <!-- Ring Ledger Table -->
+                        <div id="ledgerArea" class="hidden p-20 h-[850px] overflow-y-auto custom-scrollbar bg-slate-950/20">
+                            <table class="w-full text-left border-separate border-spacing-y-5">
+                                <thead>
+                                    <tr class="text-[11px] font-black uppercase text-emerald-700 border-b border-emerald-900 sticky top-0 bg-slate-950/80 z-10 pb-4 backdrop-blur-md">
+                                        <th class="pb-8 tracking-widest">System Identifier</th>
+                                        <th class="pb-8 tracking-widest">Logic Signature</th>
+                                        <th class="pb-8 tracking-widest">Network Registry</th>
+                                        <th class="pb-8 text-center tracking-widest">Nodes</th>
+                                        <th class="pb-8 tracking-widest">Risk Quotient</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ringBody" class="text-sm"></tbody>
+                            </table>
+                        </div>
+
+                        <!-- Professional Legend -->
+                        <div class="absolute bottom-10 right-10 flex flex-col gap-4 p-8 bg-emerald-950/90 backdrop-blur-3xl rounded-[3rem] border border-emerald-900/30 shadow-3xl">
+                            <div class="flex items-center gap-5">
+                                <div class="w-5 h-5 rounded-full bg-emerald-600 shadow-[0_0_15px_rgba(16,185,129,0.4)]"></div>
+                                <span class="text-[10px] font-black text-emerald-100 uppercase tracking-widest">Institutional Entity</span>
+                            </div>
+                            <div class="flex items-center gap-5">
+                                <div class="w-5 h-5 rounded-full bg-rose-600 shadow-[0_0_15px_#ef4444]"></div>
+                                <span class="text-[10px] font-black text-rose-500 uppercase tracking-widest">Ring Participant</span>
+                            </div>
+                            <div class="flex items-center gap-5">
+                                <div class="w-12 h-1 bg-rose-600/80"></div>
+                                <span class="text-[10px] font-black text-rose-500 uppercase tracking-widest">Anomalous Data Flow</span>
+                            </div>
+                            <div class="flex items-center gap-5">
+                                <div class="w-12 h-1 bg-emerald-900/60"></div>
+                                <span class="text-[10px] font-black text-emerald-800 uppercase tracking-widest">Standard Transaction</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dossier Detail Panel -->
+                    <div id="dossier" class="hidden bento-card p-20 rounded-[5rem] relative overflow-hidden bg-emerald-950/30 shadow-3xl border-emerald-900/40">
+                        <div class="absolute top-0 right-0 p-20 opacity-[0.05] pointer-events-none">
+                            <i data-lucide="award" class="w-80 h-80 text-white"></i>
+                        </div>
+                        <div class="flex justify-between items-start mb-20 relative z-10">
+                            <div class="space-y-2">
+                                <span class="text-[11px] font-black text-emerald-400 uppercase tracking-[0.6em]">Forensic Dossier</span>
+                                <h4 id="dossierId" class="text-7xl font-mono font-black text-white tracking-tighter italic"></h4>
+                            </div>
+                            <button id="closeDossier" class="p-6 bg-emerald-900/40 text-emerald-400 rounded-3xl hover:bg-emerald-500 hover:text-slate-950 transition-all border border-emerald-800/30 shadow-xl">
+                                <i data-lucide="x" class="w-8 h-8"></i>
+                            </button>
+                        </div>
+                        <div id="dossierStats" class="grid grid-cols-1 md:grid-cols-3 gap-12 relative z-10"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_URL = "http://localhost:8000/upload"; 
+        let forensicData = null;
+        let rawTransactions = [];
+
+        const csvInput = document.getElementById('csvUpload');
+        const dropZone = document.getElementById('dropZone');
+
+        // Initialize Background Icons
+        function initBackgroundIcons() {
+            const container = document.getElementById('iconBg');
+            const icons = ['dollar-sign', 'coins', 'credit-card', 'shield', 'trending-up', 'wallet', 'landmark', 'pie-chart', 'activity', 'briefcase'];
+            const count = 15;
+
+            for (let i = 0; i < count; i++) {
+                const iconName = icons[Math.floor(Math.random() * icons.length)];
+                const duration = 20 + Math.random() * 40;
+                const size = 20 + Math.random() * 40;
+                
+                const iconEl = document.createElement('div');
+                iconEl.className = 'floating-icon';
+                iconEl.innerHTML = `<i data-lucide="${iconName}" style="width: ${size}px; height: ${size}px;"></i>`;
+                
+                // Random drift parameters
+                iconEl.style.setProperty('--duration', `${duration}s`);
+                iconEl.style.setProperty('--x-start', `${Math.random() * 100}vw`);
+                iconEl.style.setProperty('--y-start', `${Math.random() * 100}vh`);
+                iconEl.style.setProperty('--x-end', `${Math.random() * 100}vw`);
+                iconEl.style.setProperty('--y-end', `${Math.random() * 100}vh`);
+                iconEl.style.left = '0';
+                iconEl.style.top = '0';
+                iconEl.style.animationDelay = `-${Math.random() * duration}s`;
+
+                container.appendChild(iconEl);
+            }
+            lucide.createIcons();
+        }
+
+        window.onload = () => {
+            initBackgroundIcons();
+        };
+
+        dropZone.onclick = () => csvInput.click();
+        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('drop-zone--over'); };
+        dropZone.ondragleave = () => dropZone.classList.remove('drop-zone--over');
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone--over');
+            if(e.dataTransfer.files.length) handleFileUpload(e.dataTransfer.files[0]);
+        };
+        csvInput.onchange = (e) => { if(e.target.files.length) handleFileUpload(e.target.files[0]); };
+
+        async function handleFileUpload(file) {
+            if (!file.name.endsWith('.csv')) { showErrorMessage("Format Rejection: Standard Ledger (CSV) Required."); return; }
+            
+            document.getElementById('welcomeState').classList.add('hidden');
+            document.getElementById('loadingState').classList.remove('hidden');
+            document.getElementById('errorBox').classList.add('hidden');
+            
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await fetch(API_URL, { method: 'POST', body: formData });
+                if(!res.ok) {
+                    const error = await res.json();
+                    throw new Error(error.detail || "Forensic Engine Malfunction.");
+                }
+                forensicData = await res.json();
+
+                const text = await file.text();
+                parseLocalCSV(text);
+
+                renderUI(forensicData);
+            } catch (err) {
+                document.getElementById('welcomeState').classList.remove('hidden');
+                let userMsg = `CRYPTOGRAPHIC SYSTEM FAILURE: ${err.message}`;
+                if (err.message === "Failed to fetch") {
+                    userMsg = "CORE DISCONNECTED: AssetCare backend instance not detected on port 8000.";
+                }
+                showErrorMessage(userMsg);
+            } finally {
+                document.getElementById('loadingState').classList.add('hidden');
+            }
+        }
+
+        function parseLocalCSV(text) {
+            const lines = text.split('\n');
+            const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+            
+            const sIdx = headers.indexOf('sender_id');
+            const rIdx = headers.indexOf('receiver_id');
+            const aIdx = headers.indexOf('amount');
+
+            rawTransactions = [];
+            for(let i = 1; i < lines.length; i++) {
+                const cols = lines[i].split(',');
+                if(cols.length < 2) continue;
+                rawTransactions.push({
+                    source: cols[sIdx]?.trim(),
+                    target: cols[rIdx]?.trim(),
+                    amount: cols[aIdx]?.trim()
+                });
+            }
+        }
+
+        function showErrorMessage(msg) {
+            const eb = document.getElementById('errorBox');
+            eb.innerText = msg;
+            eb.classList.remove('hidden');
+        }
+
+        function renderUI(data) {
+            document.getElementById('dashboard').classList.remove('hidden');
+            document.getElementById('navControls').classList.remove('hidden');
+
+            const ringMemberSet = new Set();
+            data.fraud_rings.forEach(ring => {
+                ring.member_accounts.forEach(acc => ringMemberSet.add(acc));
+            });
+
+            // Metrics row
+            const metrics = [
+                { l: 'Entities Vaulted', v: data.summary.total_accounts_analyzed, i: 'landmark' },
+                { l: 'Heuristic Anomalies', v: data.summary.suspicious_accounts_flagged, i: 'eye', c: 'text-emerald-700' },
+                { l: 'Verified Rings', v: data.summary.fraud_rings_detected, i: 'lock', c: 'text-rose-600' }
+            ];
+            document.getElementById('metricContainer').innerHTML = metrics.map((m, i) => `
+                <div class="bento-card p-14 rounded-[4rem] flex flex-col gap-4 relative overflow-hidden group" style="animation-delay: ${i * 0.1}s">
+                    <div class="absolute top-0 right-0 p-10 opacity-[0.05] group-hover:scale-125 transition-transform duration-1000 group-hover:text-emerald-400">
+                        <i data-lucide="${m.i}" class="w-32 h-32 text-white"></i>
+                    </div>
+                    <div class="flex items-center gap-4 opacity-50">
+                        <i data-lucide="${m.i}" class="w-5 h-5 text-emerald-400"></i>
+                        <span class="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500">${m.l}</span>
+                    </div>
+                    <span class="text-7xl font-black italic font-mono ${m.c || 'text-white'} tracking-tighter money-glow">${m.v}</span>
+                </div>
+            `).join('');
+
+            // Risk Queue
+            document.getElementById('riskQueue').innerHTML = data.suspicious_accounts.map((acc, i) => {
+                const isRingMember = ringMemberSet.has(acc.account_id);
+                return `
+                <button onclick="inspectAccount('${acc.account_id}')" class="w-full text-left p-10 bg-emerald-950/20 rounded-[3rem] border border-emerald-900/10 hover:border-emerald-500/40 hover:bg-emerald-900/40 hover:shadow-3xl transition-all duration-500 group transform hover:-translate-x-1" style="animation-delay: ${0.4 + (i * 0.05)}s">
+                    <div class="flex justify-between items-center mb-5">
+                        <span class="font-mono text-[14px] font-bold text-emerald-100 tracking-tight group-hover:text-emerald-400 transition-colors">${acc.account_id}</span>
+                        <span class="px-4 py-2 rounded-2xl ${isRingMember ? 'bg-rose-700 shadow-[0_0_15px_#ef4444]' : 'bg-emerald-900/60 shadow-emerald-950/50'} text-[10px] text-white font-black shadow-2xl uppercase tracking-widest">${acc.suspicion_score}%</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2.5">
+                        ${acc.detected_patterns.map(p => `<span class="text-[9px] font-black uppercase bg-emerald-950/60 px-3 py-1.5 border border-emerald-900/40 text-emerald-600 rounded-xl group-hover:text-emerald-300 transition-colors">${p.replace(/_/g, ' ')}</span>`).join('')}
+                    </div>
+                </button>
+            `}).join('');
+
+            // Ring Ledger
+            document.getElementById('ringBody').innerHTML = data.fraud_rings.map(r => `
+                <tr class="hover:bg-emerald-900/20 transition-colors group">
+                    <td class="py-10 font-mono font-black text-emerald-500 border-b border-emerald-900/20 text-lg">${r.ring_id}</td>
+                    <td class="py-10 font-black uppercase tracking-widest text-emerald-100 border-b border-emerald-900/20 text-[11px]">${r.pattern_type.replace(/_/g, ' ')}</td>
+                    <td class="py-10 border-b border-emerald-900/20">
+                        <div class="flex flex-wrap gap-2.5 max-w-lg">
+                            ${r.member_accounts.map(m => `<span class="px-3 py-2 bg-emerald-950/60 text-[10px] font-mono font-bold text-emerald-500 rounded-xl border border-emerald-900/40 shadow-inner">${m}</span>`).join('')}
+                        </div>
+                    </td>
+                    <td class="py-10 text-center font-black text-white border-b border-emerald-900/20 font-mono text-2xl">${r.member_accounts.length}</td>
+                    <td class="py-10 font-black text-rose-500 text-5xl italic border-b border-emerald-900/20 tracking-tighter">${r.risk_score}</td>
+                </tr>
+            `).join('');
+
+            const nodes = [];
+            const links = [];
+            const nodeSet = new Set();
+            
+            rawTransactions.forEach(tx => {
+                if(!nodeSet.has(tx.source)) {
+                    nodes.push({ id: tx.source, suspicious: ringMemberSet.has(tx.source) });
+                    nodeSet.add(tx.source);
+                }
+                if(!nodeSet.has(tx.target)) {
+                    nodes.push({ id: tx.target, suspicious: ringMemberSet.has(tx.target) });
+                    nodeSet.add(tx.target);
+                }
+                
+                const isRingLink = ringMemberSet.has(tx.source) && ringMemberSet.has(tx.target);
+                links.push({ 
+                    source: tx.source, 
+                    target: tx.target, 
+                    amount: tx.amount,
+                    risky: isRingLink
+                });
+            });
+
+            startD3Graph(nodes, links);
+            lucide.createIcons();
+        }
+
+        function startD3Graph(nodes, links) {
+            const container = document.getElementById('visualArea');
+            container.innerHTML = ''; 
+            const width = container.clientWidth;
+            const height = 850;
+
+            const svg = d3.select("#visualArea").append("svg")
+                .attr("width", "100%")
+                .attr("height", height)
+                .call(d3.zoom().on("zoom", (e) => g.attr("transform", e.transform)));
+
+            const defs = svg.append("defs");
+            defs.append("marker")
+                .attr("id", "arrow-normal")
+                .attr("viewBox", "0 -5 10 10")
+                .attr("refX", 24).attr("refY", 0)
+                .attr("markerWidth", 5).attr("markerHeight", 5)
+                .attr("orient", "auto")
+                .append("path").attr("fill", "rgba(16, 185, 129, 0.2)").attr("d", "M0,-5L10,0L0,5");
+
+            defs.append("marker")
+                .attr("id", "arrow-danger")
+                .attr("viewBox", "0 -5 10 10")
+                .attr("refX", 32).attr("refY", 0)
+                .attr("markerWidth", 8).attr("markerHeight", 8)
+                .attr("orient", "auto")
+                .append("path").attr("fill", "#ef4444").attr("d", "M0,-5L10,0L0,5");
+
+            const g = svg.append("g");
+
+            const simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(140))
+                .force("charge", d3.forceManyBody().strength(-600))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collide", d3.forceCollide(65));
+
+            const link = g.append("g").selectAll("line").data(links).join("line")
+                .attr("class", "link")
+                .attr("stroke", d => d.risky ? "#ef4444" : "rgba(16, 185, 129, 0.15)")
+                .attr("stroke-width", d => d.risky ? 4.5 : 1.5)
+                .attr("stroke-opacity", d => d.risky ? 1 : 0.4)
+                .attr("marker-end", d => d.risky ? "url(#arrow-danger)" : "url(#arrow-normal)");
+
+            const node = g.append("g").selectAll("g").data(nodes).join("g")
+                .attr("class", "node-group")
+                .attr("cursor", "crosshair")
+                .on("click", (e, d) => inspectAccount(d.id));
+
+            node.append("circle")
+                .attr("r", d => d.suspicious ? 22 : 10)
+                .attr("fill", d => d.suspicious ? "#ef4444" : "#010409")
+                .attr("stroke", d => d.suspicious ? "#fff" : "#10b981")
+                .attr("stroke-width", 3)
+                .attr("class", d => d.suspicious ? "node-suspicious" : "");
+
+            node.append("text")
+                .attr("dy", 40)
+                .attr("text-anchor", "middle")
+                .attr("class", "node-label font-mono")
+                .style("opacity", d => d.suspicious ? 1 : 0.3)
+                .style("fill", "#f8fafc")
+                .text(d => d.id);
+
+            simulation.on("tick", () => {
+                link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        window.inspectAccount = (id) => {
+            const acc = forensicData.suspicious_accounts.find(a => a.account_id === id);
+            const dossier = document.getElementById('dossier');
+            dossier.classList.remove('hidden');
+            document.getElementById('dossierId').innerText = id;
+            
+            document.getElementById('dossierStats').innerHTML = `
+                <div class="bg-emerald-950/40 p-14 rounded-[4rem] border border-emerald-900/40 flex flex-col gap-4 shadow-inner">
+                    <p class="text-[10px] font-black text-emerald-600 uppercase tracking-[0.5em]">Risk Probability</p>
+                    <p class="text-7xl font-black italic font-mono ${acc ? (acc.suspicion_score > 50 ? 'text-rose-500' : 'text-white') : 'text-emerald-500'} tracking-tighter money-glow">${acc ? acc.suspicion_score + '%' : 'VOID'}</p>
+                </div>
+                <div class="bg-emerald-950/40 p-14 rounded-[4rem] border border-emerald-900/40 col-span-2 flex flex-col gap-4 shadow-inner">
+                    <p class="text-[10px] font-black text-emerald-600 uppercase tracking-[0.5em]">Forensic Logic</p>
+                    <p class="text-4xl font-black uppercase tracking-tight text-white leading-none py-3">${acc ? acc.detected_patterns.join(' • ').replace(/_/g, ' ') : 'NO RECOGNIZED THREAT SIGNATURES'}</p>
+                </div>
+                <div class="bg-emerald-950/40 p-14 rounded-[4rem] border border-emerald-900/40 flex flex-col gap-4 shadow-inner">
+                    <p class="text-[10px] font-black text-emerald-600 uppercase tracking-[0.5em]">Network Association</p>
+                    <p class="text-4xl font-black text-emerald-400 mono uppercase tracking-tighter">${acc ? (acc.ring_ids?.join(', ') || 'AUTONOMOUS') : 'N/A'}</p>
+                </div>
+            `;
+            dossier.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+
+        document.getElementById('btnVisual').onclick = () => {
+            document.getElementById('visualArea').classList.remove('hidden');
+            document.getElementById('ledgerArea').classList.add('hidden');
+            document.getElementById('btnVisual').classList.add('tab-active');
+            document.getElementById('btnLedger').classList.remove('tab-active');
+        };
+        document.getElementById('btnLedger').onclick = () => {
+            document.getElementById('visualArea').classList.add('hidden');
+            document.getElementById('ledgerArea').classList.remove('hidden');
+            document.getElementById('btnLedger').classList.add('tab-active');
+            document.getElementById('btnVisual').classList.remove('tab-active');
+        };
+        document.getElementById('closeDossier').onclick = () => document.getElementById('dossier').classList.add('hidden');
+        
+        document.getElementById('downloadReport').onclick = () => {
+            if(!forensicData) return;
+            const blob = new Blob([JSON.stringify(forensicData, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `AssetCare_Forensic_Vault_Audit_${Date.now()}.json`;
+            a.click();
+        };
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>

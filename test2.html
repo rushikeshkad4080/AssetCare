@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AssetCare | Secure Graph Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+        
+        :root {
+            --primary: #00f2ff; /* Electric Cyan */
+            --secondary: #10b981; /* Emerald */
+            --bg: #020617;
+            --card-bg: rgba(15, 23, 42, 0.75);
+            --border-soft: rgba(0, 242, 255, 0.15);
+            --text-main: #f8fafc;
+            --danger: #ff4d4d;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            overflow-x: hidden;
+        }
+
+        /* Flowing Background Image Layer */
+        .bg-flow-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -3;
+            overflow: hidden;
+            background-color: var(--bg);
+        }
+
+        .bg-flow-image {
+            position: absolute;
+            top: -10%;
+            left: -10%;
+            width: 120%;
+            height: 120%;
+            background: url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=2072');
+            background-size: cover;
+            background-position: center;
+            opacity: 0.12;
+            filter: blue(5px) saturate(1.5) brightness(0.6);
+            animation: flowAnimation 120s linear infinite alternate;
+        }
+
+        @keyframes flowAnimation {
+            0% { transform: scale(1) translate(0, 0) rotate(0deg); }
+            50% { transform: scale(1.1) translate(-2%, -2%) rotate(1deg); }
+            100% { transform: scale(1.05) translate(1%, 1%) rotate(-1deg); }
+        }
+
+        /* Overlay Grid */
+        .bg-grid-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -2;
+            background-image: 
+                linear-gradient(rgba(0, 242, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 242, 255, 0.03) 1px, transparent 1px),
+                radial-gradient(circle at 0% 0%, rgba(0, 242, 255, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.08) 0%, transparent 50%);
+            background-size: 60px 60px, 60px 60px, 100% 100%, 100% 100%;
+            pointer-events: none;
+        }
+
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* Interactive Background Canvas */
+        #particleCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Glassmorphism Cards */
+        .bento-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid var(--border-soft);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+            transition: all 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .bento-card::before {
+            content: "";
+            position: absolute;
+            top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
+            transition: 0.5s;
+        }
+        .bento-card:hover::before { left: 100%; }
+        .bento-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(0, 242, 255, 0.3);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7), 0 0 20px rgba(0, 242, 255, 0.1);
+        }
+
+        /* Dropzone High-Visibility Enhancements */
+        .drop-zone {
+            border: 2px dashed rgba(0, 242, 255, 0.3);
+            background: rgba(15, 23, 42, 0.8);
+            box-shadow: inset 0 0 30px rgba(0, 242, 255, 0.05);
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+        }
+
+        .drop-zone--over {
+            border-color: var(--primary);
+            background: rgba(0, 242, 255, 0.12);
+            box-shadow: 0 0 50px rgba(0, 242, 255, 0.2), inset 0 0 50px rgba(0, 242, 255, 0.1);
+            transform: scale(1.03);
+        }
+
+        .drop-zone-glow {
+            position: absolute;
+            inset: -2px;
+            background: linear-gradient(45deg, var(--primary), var(--secondary), var(--primary));
+            background-size: 200% 200%;
+            border-radius: 3.5rem;
+            z-index: -1;
+            opacity: 0.1;
+            animation: borderRotate 4s linear infinite;
+        }
+
+        @keyframes borderRotate {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Pulsing "Ready" Animation */
+        @keyframes zonePulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 242, 255, 0.2); }
+            70% { box-shadow: 0 0 0 20px rgba(0, 242, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 242, 255, 0); }
+        }
+        .animate-zone-pulse {
+            animation: zonePulse 2s infinite;
+        }
+
+        /* Premium Scan Beam */
+        @keyframes scanMove {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(400%); }
+        }
+        .scan-beam {
+            position: absolute;
+            height: 2px;
+            width: 100%;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+            box-shadow: 0 0 20px var(--primary);
+            animation: scanMove 3s linear infinite;
+            opacity: 0.4;
+        }
+
+        /* Status Pulses */
+        .pulse-emerald { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); animation: pulse-emerald 2s infinite; }
+        @keyframes pulse-emerald {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        /* Entrance Stagger */
+        .animate-stagger > * {
+            opacity: 0;
+            transform: translateY(30px);
+            animation: slideUp 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+        @keyframes slideUp { to { opacity: 1; transform: translateY(0); } }
+
+        /* Typography Highlights */
+        .text-glow { text-shadow: 0 0 15px rgba(0, 242, 255, 0.5); }
+
+        .tab-btn {
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        .tab-btn.tab-active {
+            color: var(--primary);
+            border-bottom: 2px solid var(--primary);
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(0, 242, 255, 0.2); border-radius: 10px; }
+
+        .node-suspicious { filter: drop-shadow(0 0 10px var(--danger)); }
+    </style>
+</head>
+<body>
+
+    <div class="bg-flow-container">
+        <div class="bg-flow-image"></div>
+    </div>
+    <div class="bg-grid-overlay"></div>
+    <canvas id="particleCanvas"></canvas>
+
+    <header class="bg-slate-950/40 backdrop-blur-3xl border-b border-white/5 sticky top-0 z-50">
+        <div class="max-w-[1600px] mx-auto px-8 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-6">
+                <div class="relative group">
+                    <div class="absolute -inset-1 bg-gradient-to-r from-cyan-500 to-emerald-500 rounded-xl blur opacity-25 group-hover:opacity-75 transition duration-1000 group-hover:duration-200"></div>
+                    <div class="relative bg-slate-900 p-2.5 rounded-xl border border-white/10">
+                        <i data-lucide="shield-check" class="w-6 h-6 text-cyan-400"></i>
+                    </div>
+                </div>
+                <div class="flex flex-col border-l border-white/10 pl-6">
+                    <h1 class="text-2xl font-black text-white tracking-tighter uppercase italic leading-none text-glow">AssetCare</h1>
+                    <p class="text-[9px] font-bold text-cyan-500 tracking-[0.4em] uppercase mt-1">AI Forensic Protocol v2.6</p>
+                </div>
+            </div>
+            
+            <div id="navControls" class="hidden flex items-center gap-8">
+                <div class="hidden md:flex items-center gap-4 px-5 py-2.5 bg-slate-900/50 rounded-2xl border border-white/5">
+                    <div class="w-2 h-2 rounded-full bg-emerald-500 pulse-emerald"></div>
+                    <span class="text-[10px] font-black text-emerald-400 uppercase tracking-widest">Quantum Engine Online</span>
+                </div>
+                <button id="resetApp" class="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl border border-white/5 transition-all">
+                    <i data-lucide="refresh-cw" class="w-5 h-5 text-slate-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-[1600px] mx-auto p-8">
+        <!-- Welcome State -->
+        <div id="welcomeState" class="flex flex-col items-center justify-center min-h-[75vh] animate-stagger">
+            <div class="relative w-36 h-36 bg-slate-900 rounded-[2.5rem] border border-white/10 flex items-center justify-center shadow-2xl mb-12 overflow-hidden group">
+                <div class="scan-beam"></div>
+                <div class="absolute inset-0 bg-gradient-to-tr from-cyan-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                <i data-lucide="brain-circuit" class="w-16 h-16 text-cyan-400"></i>
+            </div>
+
+            <div class="text-center space-y-4 mb-16">
+                <h2 class="text-7xl font-black text-white tracking-tighter uppercase leading-none">Decode  The<br><span class="text-cyan-400 italic text-glow">Shadow  Network.</span></h2>
+                <p class="text-slate-400 text-xl font-medium max-w-2xl mx-auto opacity-70 leading-relaxed">
+                    Automated Money Muling detection. Map circular flows, smurfing rings, and shell networks in <span class="text-white font-bold underline decoration-cyan-500 underline-offset-4">milliseconds</span>.
+                </p>
+            </div>
+
+            <div id="dropZone" class="drop-zone animate-zone-pulse w-full max-w-2xl p-24 rounded-[3.5rem] shadow-inner flex flex-col items-center cursor-pointer group hover:shadow-[0_0_60px_rgba(0,242,255,0.1)] transition-all duration-700">
+                <div class="drop-zone-glow"></div>
+                <div class="w-24 h-24 bg-slate-900 rounded-3xl flex items-center justify-center text-cyan-500 mb-8 border border-white/5 group-hover:border-cyan-500/50 transition-all duration-500 shadow-xl relative overflow-hidden">
+                    <div class="absolute inset-0 bg-cyan-500/5 animate-pulse"></div>
+                    <i data-lucide="upload-cloud" class="w-12 h-12 relative z-10"></i>
+                </div>
+                <p class="text-3xl font-black text-white tracking-tight uppercase italic group-hover:text-cyan-400 transition-colors">Initialize Neural Audit</p>
+                <p class="text-[11px] text-cyan-600 font-black mt-3 mb-12 uppercase tracking-[0.5em] opacity-60">Secure Forensic Mapping Engine (CSV)</p>
+                
+                <label class="relative inline-flex items-center px-16 py-6 bg-cyan-500 hover:bg-cyan-400 text-slate-950 rounded-2xl text-xs font-black uppercase tracking-[0.3em] cursor-pointer shadow-[0_0_40px_rgba(0,242,255,0.4)] transition-all transform hover:-translate-y-1 overflow-hidden">
+                    <span class="relative z-10">Select Ledger</span>
+                    <div class="absolute inset-0 bg-white/20 translate-x-[-100%] hover:translate-x-[100%] transition-transform duration-500 skew-x-[-20deg]"></div>
+                    <input type="file" id="csvUpload" accept=".csv" class="hidden">
+                </label>
+            </div>
+            <div id="errorBox" class="hidden mt-12 text-rose-400 font-mono text-xs bg-rose-950/20 px-8 py-4 rounded-2xl border border-rose-500/20 shadow-xl"></div>
+        </div>
+
+        <!-- Scanning Loader -->
+        <div id="loadingState" class="hidden flex flex-col items-center justify-center py-48">
+            <div class="relative w-32 h-32 flex items-center justify-center mb-10">
+                <div class="absolute inset-0 border-[3px] border-white/5 rounded-full"></div>
+                <div class="absolute inset-0 border-[3px] border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
+                <div class="absolute inset-4 border-[3px] border-emerald-500 border-b-transparent rounded-full animate-spin" style="animation-direction: reverse; animation-duration: 2s;"></div>
+                <i data-lucide="search" class="w-8 h-8 text-white animate-pulse"></i>
+            </div>
+            <h3 class="text-2xl font-black text-white tracking-tighter uppercase italic">Neural Graph Traversal</h3>
+            <p id="loadingTask" class="text-cyan-500 text-[10px] font-black tracking-[0.6em] uppercase mt-2">Identifying anomalous heuristics...</p>
+        </div>
+
+        <!-- Dashboard -->
+        <div id="dashboard" class="hidden space-y-8 animate-stagger">
+            <div id="metricContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+
+            <div class="grid grid-cols-12 gap-8">
+                <!-- Sidebar -->
+                <div class="col-span-12 lg:col-span-3">
+                    <div class="bento-card rounded-[2.5rem] h-[800px] flex flex-col">
+                        <div class="p-8 border-b border-white/5 flex justify-between items-center bg-white/5">
+                            <div>
+                                <h3 class="text-xs font-black uppercase tracking-widest text-white italic">Intelligence Queue</h3>
+                                <p class="text-[9px] text-cyan-500/60 font-bold uppercase tracking-widest mt-0.5">Heuristic Matches</p>
+                            </div>
+                            <div class="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center border border-white/5">
+                                <i data-lucide="list" class="w-4 h-4 text-cyan-500"></i>
+                            </div>
+                        </div>
+                        <div id="riskQueue" class="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-4"></div>
+                    </div>
+                </div>
+
+                <!-- Visualization Panel -->
+                <div class="col-span-12 lg:col-span-9 space-y-8">
+                    <div class="bento-card rounded-[3.5rem] min-h-[800px] flex flex-col">
+                        <div class="p-8 border-b border-white/5 flex items-center justify-between">
+                            <div class="flex gap-10">
+                                <button id="btnVisual" class="tab-btn pb-2 text-[11px] font-black tracking-widest uppercase tab-active">Graph Topology</button>
+                                <button id="btnLedger" class="tab-btn pb-2 text-[11px] font-black tracking-widest uppercase text-slate-500 hover:text-white">Evidence Ledger</button>
+                            </div>
+                            <div class="flex gap-3">
+                                <div class="px-4 py-2 bg-slate-950/50 rounded-xl border border-white/5 flex items-center gap-3">
+                                    <div class="w-2 h-2 rounded-full bg-cyan-500"></div>
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Interactive Map</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="visualArea" class="flex-1 w-full relative">
+                            <div id="graphContainer" class="w-full h-[710px]"></div>
+                        </div>
+                        
+                        <div id="ledgerArea" class="hidden p-12 overflow-y-auto h-[710px] custom-scrollbar">
+                            <table class="w-full text-left">
+                                <thead>
+                                    <tr class="text-[10px] font-black uppercase text-cyan-500/50 tracking-widest border-b border-white/5">
+                                        <th class="pb-6">System ID</th>
+                                        <th class="pb-6">Signature Type</th>
+                                        <th class="pb-6">Participants</th>
+                                        <th class="pb-6 text-center">Depth</th>
+                                        <th class="pb-6">Risk Quotient</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ringBody" class="text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Detail Dossier -->
+                    <div id="dossier" class="hidden bento-card p-16 rounded-[4rem] bg-gradient-to-br from-slate-900/80 to-slate-950/80">
+                        <div class="flex justify-between items-start mb-12">
+                            <div class="flex gap-6">
+                                <div class="w-20 h-20 bg-cyan-500/10 rounded-3xl flex items-center justify-center border border-cyan-500/20">
+                                    <i data-lucide="file-warning" class="w-10 h-10 text-cyan-400"></i>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] font-black text-cyan-500 uppercase tracking-[0.5em]">Forensic Profile</span>
+                                    <h4 id="dossierId" class="text-5xl font-mono font-black text-white tracking-tighter italic mt-1"></h4>
+                                </div>
+                            </div>
+                            <button id="closeDossier" class="p-4 bg-white/5 text-slate-400 rounded-2xl hover:bg-rose-500 hover:text-white transition-all">
+                                <i data-lucide="x" class="w-6 h-6"></i>
+                            </button>
+                        </div>
+                        <div id="dossierStats" class="grid grid-cols-1 md:grid-cols-3 gap-8"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- High Detail Particles ---
+        function initCanvas() {
+            const canvas = document.getElementById('particleCanvas');
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            let mouse = { x: null, y: null };
+
+            const resize = () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            };
+            window.addEventListener('resize', resize);
+            window.addEventListener('mousemove', (e) => {
+                mouse.x = e.x; mouse.y = e.y;
+            });
+            resize();
+
+            class Particle {
+                constructor() {
+                    this.reset();
+                }
+                reset() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() * canvas.height;
+                    this.vx = (Math.random() - 0.5) * 0.3;
+                    this.vy = (Math.random() - 0.5) * 0.3;
+                    this.size = Math.random() * 2;
+                    this.color = Math.random() > 0.5 ? 'rgba(0, 242, 255, 0.15)' : 'rgba(16, 185, 129, 0.15)';
+                }
+                update() {
+                    this.x += this.vx; this.y += this.vy;
+                    if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+                    if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+
+                    // Mouse interaction
+                    if(mouse.x && mouse.y) {
+                        let dx = mouse.x - this.x;
+                        let dy = mouse.y - this.y;
+                        let dist = Math.hypot(dx, dy);
+                        if(dist < 200) {
+                            this.x -= dx * 0.005;
+                            this.y -= dy * 0.005;
+                        }
+                    }
+                }
+                draw() {
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            for(let i=0; i<85; i++) particles.push(new Particle());
+
+            function loop() {
+                ctx.clearRect(0,0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.update(); p.draw();
+                });
+                
+                // Drawing network lines
+                for(let i=0; i<particles.length; i++) {
+                    for(let j=i+1; j<particles.length; j++) {
+                        let d = Math.hypot(particles[i].x - particles[j].x, particles[i].y - particles[j].y);
+                        if(d < 180) {
+                            ctx.strokeStyle = `rgba(0, 242, 255, ${0.07 * (1 - d/180)})`;
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            ctx.moveTo(particles[i].x, particles[i].y);
+                            ctx.lineTo(particles[j].x, particles[j].y);
+                            ctx.stroke();
+                        }
+                    }
+                }
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        // --- Core Intelligence Engine ---
+        class ForensicHeuristics {
+            constructor() {
+                this.graph = new Map();
+                this.reverseGraph = new Map();
+                this.accounts = new Set();
+                this.txCounts = new Map();
+                this.suspicious = new Map();
+                this.rings = [];
+            }
+
+            async process(rows) {
+                rows.forEach(r => {
+                    const s = r.sender_id?.trim();
+                    const rv = r.receiver_id?.trim();
+                    const amt = parseFloat(r.amount);
+                    const ts = new Date(r.timestamp).getTime();
+                    if(!s || !rv) return;
+
+                    this.accounts.add(s); this.accounts.add(rv);
+                    if(!this.graph.has(s)) this.graph.set(s, []);
+                    this.graph.set(s, [...this.graph.get(s), { to: rv, amount: amt, ts }]);
+                    if(!this.reverseGraph.has(rv)) this.reverseGraph.set(rv, []);
+                    this.reverseGraph.set(rv, [...this.reverseGraph.get(rv), { from: s, amount: amt, ts }]);
+
+                    this.txCounts.set(s, (this.txCounts.get(s)||0)+1);
+                    this.txCounts.set(rv, (this.txCounts.get(rv)||0)+1);
+                });
+
+                this.findCycles();
+                this.findSmurfing();
+                this.findShells();
+                return this.generateReport();
+            }
+
+            findCycles() {
+                const nodes = Array.from(this.accounts);
+                const traverse = (start, cur, path) => {
+                    if(path.length >= 5) return;
+                    const edges = this.graph.get(cur) || [];
+                    for(const e of edges) {
+                        if(e.to === start && path.length >= 2) {
+                            const rid = "CYC-" + Math.random().toString(36).substr(2,4).toUpperCase();
+                            const members = [...path, cur];
+                            this.rings.push({ id: rid, members, type: 'Circular Routing', score: 98 });
+                            members.forEach(m => this.flag(m, 98, 'circular_flow', rid));
+                            return;
+                        }
+                        if(!path.includes(e.to)) traverse(start, e.to, [...path, cur]);
+                    }
+                };
+                nodes.forEach(n => traverse(n, n, []));
+            }
+
+            findSmurfing() {
+                const WINDOW_72H = 72 * 60 * 60 * 1000;
+                this.accounts.forEach(acc => {
+                    const inc = this.reverseGraph.get(acc) || [];
+                    if(inc.length >= 10) {
+                        inc.sort((a,b)=>a.ts - b.ts);
+                        for(let i=0; i<=inc.length-10; i++) {
+                            if(inc[i+9].ts - inc[i].ts <= WINDOW_72H) {
+                                const rid = "SMF-" + Math.random().toString(36).substr(2,4).toUpperCase();
+                                this.rings.push({ id: rid, members: [acc, ...inc.slice(i, i+10).map(t=>t.from)], type: 'Aggregation Smurfing', score: 94 });
+                                this.flag(acc, 94, 'smurfing_aggregator', rid);
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
+
+            findShells() {
+                this.accounts.forEach(acc => {
+                    const l1 = this.graph.get(acc) || [];
+                    for(const e of l1) {
+                        const mid = e.to;
+                        const count = this.txCounts.get(mid);
+                        if(count >= 2 && count <= 3) {
+                            const l2 = this.graph.get(mid) || [];
+                            if(l2.length > 0) {
+                                const rid = "SHL-" + Math.random().toString(36).substr(2,4).toUpperCase();
+                                this.rings.push({ id: rid, members: [acc, mid, l2[0].to], type: 'Layered Shell Network', score: 86 });
+                                this.flag(mid, 86, 'transit_shell', rid);
+                            }
+                        }
+                    }
+                });
+            }
+
+            flag(id, score, pattern, rid) {
+                if(!this.suspicious.has(id)) {
+                    this.suspicious.set(id, { id, score, patterns: [pattern], rings: [rid] });
+                } else {
+                    const a = this.suspicious.get(id);
+                    if(!a.patterns.includes(pattern)) a.patterns.push(pattern);
+                    if(!a.rings.includes(rid)) a.rings.push(rid);
+                    a.score = Math.min(100, a.score + 4);
+                }
+            }
+
+            generateReport() {
+                return {
+                    flagged: Array.from(this.suspicious.values()).sort((a,b)=>b.score - a.score),
+                    rings: this.rings,
+                    stats: { accounts: this.accounts.size, suspicious: this.suspicious.size, rings: this.rings.length }
+                };
+            }
+        }
+
+        // --- UI Controller ---
+        let currentAudit = null;
+        let globalRows = [];
+
+        function setupUI() {
+            const upload = document.getElementById('csvUpload');
+            const zone = document.getElementById('dropZone');
+
+            zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drop-zone--over'); });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drop-zone--over'));
+            zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('drop-zone--over'); handleFile(e.dataTransfer.files[0]); });
+            zone.onclick = () => upload.click();
+            upload.onchange = (e) => handleFile(e.target.files[0]);
+
+            document.getElementById('resetApp').onclick = () => location.reload();
+            document.getElementById('btnVisual').onclick = () => switchView('visual');
+            document.getElementById('btnLedger').onclick = () => switchView('ledger');
+            document.getElementById('closeDossier').onclick = () => document.getElementById('dossier').classList.add('hidden');
+        }
+
+        async function handleFile(file) {
+            if(!file || !file.name.endsWith('.csv')) { showError("Audit Terminated: CSV Standard Required."); return; }
+            
+            document.getElementById('welcomeState').classList.add('hidden');
+            document.getElementById('loadingState').classList.remove('hidden');
+
+            const text = await file.text();
+            globalRows = parse(text);
+
+            const engine = new ForensicHeuristics();
+            currentAudit = await engine.process(globalRows);
+
+            setTimeout(() => {
+                document.getElementById('loadingState').classList.add('hidden');
+                initDashboard();
+            }, 2000);
+        }
+
+        function parse(text) {
+            const lines = text.split('\n').filter(l => l.trim());
+            const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+            return lines.slice(1).map(l => {
+                const cols = l.split(',');
+                const obj = {};
+                headers.forEach((h, i) => obj[h] = cols[i]);
+                return obj;
+            });
+        }
+
+        function initDashboard() {
+            document.getElementById('dashboard').classList.remove('hidden');
+            document.getElementById('navControls').classList.remove('hidden');
+
+            const data = currentAudit;
+
+            // Metrics
+            const metrics = [
+                { l: 'Entities Vaulted', v: data.stats.accounts, i: 'server' },
+                { l: 'Anomalous Heuristics', v: data.stats.suspicious, i: 'fingerprint', c: 'text-rose-500' },
+                { l: 'Verified Rings', v: data.stats.rings, i: 'layers', c: 'text-emerald-500' },
+                { l: 'Risk Index', v: 'A1-Grade', i: 'activity', c: 'text-cyan-500' }
+            ];
+            document.getElementById('metricContainer').innerHTML = metrics.map(m => `
+                <div class="bento-card p-10 rounded-[2.5rem] flex flex-col gap-3 group">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="bg-slate-900 p-2 rounded-xl border border-white/5">
+                            <i data-lucide="${m.i}" class="w-4 h-4 text-cyan-400"></i>
+                        </div>
+                        <span class="text-[9px] font-black uppercase tracking-widest text-slate-500 group-hover:text-cyan-500 transition-colors">${m.l}</span>
+                    </div>
+                    <span class="text-5xl font-black italic mono ${m.c || 'text-white'} tracking-tighter text-glow">${m.v}</span>
+                </div>
+            `).join('');
+
+            // Queue
+            document.getElementById('riskQueue').innerHTML = data.flagged.map(f => `
+                <button onclick="inspectAccount('${f.id}')" class="w-full text-left p-6 bg-slate-900/40 rounded-[2rem] border border-white/5 hover:border-cyan-500/30 transition-all group relative overflow-hidden">
+                    <div class="flex justify-between items-center mb-4">
+                        <span class="font-mono text-[11px] font-bold text-white group-hover:text-cyan-400 transition-colors">${f.id.substr(0,12)}...</span>
+                        <div class="px-3 py-1 bg-rose-500/10 text-[9px] text-rose-500 font-black rounded-lg border border-rose-500/20 shadow-lg">${f.score}%</div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        ${f.patterns.map(p => `<span class="text-[8px] font-black uppercase bg-cyan-500/10 px-2.5 py-1.5 text-cyan-500 rounded-lg border border-cyan-500/10">${p.replace('_',' ')}</span>`).join('')}
+                    </div>
+                </button>
+            `).join('');
+
+            // Rings Ledger
+            document.getElementById('ringBody').innerHTML = data.rings.map(r => `
+                <tr class="hover:bg-cyan-500/5 transition-colors group">
+                    <td class="py-7 font-mono font-black text-cyan-500 text-lg tracking-tighter">${r.id}</td>
+                    <td class="py-7 font-black uppercase tracking-[0.2em] text-white text-[10px] italic">${r.type}</td>
+                    <td class="py-7">
+                        <div class="flex gap-2">
+                            ${r.members.slice(0,3).map(m => `<span class="px-3 py-1.5 bg-slate-900 text-[10px] font-mono text-slate-500 rounded-lg border border-white/5">${m.substr(0,6)}</span>`).join('')}
+                            ${r.members.length > 3 ? `<span class="text-[10px] text-slate-700 font-black self-center">+${r.members.length-3}</span>` : ''}
+                        </div>
+                    </td>
+                    <td class="py-7 text-center font-mono font-bold text-white text-xl">${r.members.length}</td>
+                    <td class="py-7 font-black text-rose-500 text-4xl italic tracking-tighter text-glow">${r.score}</td>
+                </tr>
+            `).join('');
+
+            renderGraph();
+            lucide.createIcons();
+        }
+
+        function renderGraph() {
+            const container = document.getElementById('graphContainer');
+            container.innerHTML = '';
+            const width = container.clientWidth;
+            const height = 710;
+
+            const ringNodes = new Set();
+            currentAudit.rings.forEach(r => r.members.forEach(m => ringNodes.add(m)));
+
+            const nodeSet = new Set();
+            const nodes = [];
+            const links = [];
+
+            // Optimize visualization for hackathon visual appeal
+            const limit = globalRows.slice(0, 200);
+            limit.forEach(r => {
+                if(!nodeSet.has(r.sender_id)) { nodes.push({ id: r.sender_id, sus: ringNodes.has(r.sender_id) }); nodeSet.add(r.sender_id); }
+                if(!nodeSet.has(r.receiver_id)) { nodes.push({ id: r.receiver_id, sus: ringNodes.has(r.receiver_id) }); nodeSet.add(r.receiver_id); }
+                links.push({ source: r.sender_id, target: r.receiver_id, risk: ringNodes.has(r.sender_id) && ringNodes.has(r.receiver_id) });
+            });
+
+            const svg = d3.select("#graphContainer").append("svg")
+                .attr("width", "100%")
+                .attr("height", height)
+                .call(d3.zoom().on("zoom", (e) => stage.attr("transform", e.transform)));
+
+            const stage = svg.append("g");
+            const sim = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-200))
+                .force("center", d3.forceCenter(width/2, height/2));
+
+            const link = stage.append("g").selectAll("line").data(links).join("line")
+                .attr("stroke", d => d.risk ? "#ff4d4d" : "rgba(255,255,255,0.05)")
+                .attr("stroke-width", d => d.risk ? 3 : 1)
+                .attr("stroke-opacity", d => d.risk ? 1 : 0.4);
+
+            const node = stage.append("g").selectAll("g").data(nodes).join("g")
+                .attr("class", "node-group")
+                .style("cursor", "crosshair")
+                .on("click", (e, d) => inspectAccount(d.id));
+
+            node.append("circle")
+                .attr("r", d => d.sus ? 16 : 5)
+                .attr("fill", d => d.sus ? "#ff4d4d" : "#020617")
+                .attr("stroke", d => d.sus ? "#fff" : "#00f2ff")
+                .attr("stroke-width", 2)
+                .attr("class", d => d.sus ? "node-suspicious" : "");
+
+            node.append("text").attr("dy", 30).attr("text-anchor", "middle").attr("class", "node-label font-mono").style("fill", "#fff").text(d => d.id.substr(0,8));
+
+            sim.on("tick", () => {
+                link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        window.inspectAccount = (id) => {
+            const acc = currentAudit.flagged.find(a => a.id === id);
+            const dossier = document.getElementById('dossier');
+            dossier.classList.remove('hidden');
+            document.getElementById('dossierId').innerText = id;
+            
+            document.getElementById('dossierStats').innerHTML = `
+                <div class="bg-slate-900/60 p-12 rounded-[3.5rem] border border-white/5 flex flex-col gap-3 shadow-2xl">
+                    <p class="text-[10px] font-black text-cyan-500 uppercase tracking-widest">Confidence Score</p>
+                    <p class="text-7xl font-black italic mono ${acc ? 'text-rose-500' : 'text-emerald-500'} tracking-tighter text-glow">${acc ? acc.score + '%' : 'VOID'}</p>
+                </div>
+                <div class="bg-slate-900/60 p-12 rounded-[3.5rem] border border-white/5 col-span-2 flex flex-col gap-3 shadow-2xl">
+                    <p class="text-[10px] font-black text-cyan-500 uppercase tracking-widest">Logic Signature</p>
+                    <div class="flex flex-wrap gap-3 mt-4">
+                        ${acc ? acc.patterns.map(p => `<span class="px-6 py-3 bg-cyan-500/10 rounded-2xl text-cyan-400 font-bold uppercase text-xs tracking-widest border border-cyan-500/20">${p.replace('_',' ')}</span>`).join('') : '<span class="text-slate-500 font-mono">NO THREAT PATTERNS FOUND</span>'}
+                    </div>
+                </div>
+            `;
+            dossier.scrollIntoView({ behavior: 'smooth' });
+        };
+
+        function switchView(view) {
+            document.getElementById('visualArea').classList.toggle('hidden', view === 'ledger');
+            document.getElementById('ledgerArea').classList.toggle('hidden', view === 'visual');
+            document.getElementById('btnVisual').classList.toggle('tab-active', view === 'visual');
+            document.getElementById('btnLedger').classList.toggle('tab-active', view === 'ledger');
+        }
+
+        function showError(msg) {
+            const b = document.getElementById('errorBox');
+            b.innerText = msg; b.classList.remove('hidden');
+        }
+
+        window.onload = () => {
+            initCanvas();
+            setupUI();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>

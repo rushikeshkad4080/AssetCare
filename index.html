@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AssetCare | Intelligent Financial Forensics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+        
+        :root {
+            --primary: #0369a1;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --border-soft: #e2e8f0;
+            --text-dark: #0f172a;
+            --danger: #991b1b;
+            --neutral-graph: #0f172a; 
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-dark);
+            overflow-x: hidden;
+            background-image: radial-gradient(circle at 20% 20%, rgba(14, 165, 233, 0.03) 0%, transparent 40%);
+        }
+
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        @keyframes scanBeam {
+            0% { transform: translateY(-100%); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translateY(400%); opacity: 0; }
+        }
+        .scan-beam {
+            position: absolute;
+            height: 4px;
+            width: 100%;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+            box-shadow: 0 0 15px var(--primary);
+            animation: scanBeam 4s ease-in-out infinite;
+        }
+
+        .institutional-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-soft);
+            box-shadow: 0 4px 20px -5px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+        .drop-zone--over {
+            border-color: var(--primary);
+            background: #f0f9ff;
+            transform: scale(1.01);
+        }
+
+        .tab-active {
+            background-color: var(--primary);
+            color: white;
+            box-shadow: 0 10px 15px -3px rgba(3, 105, 161, 0.2);
+        }
+
+        .node-label {
+            font-size: 10px;
+            font-weight: 700;
+            fill: #475569;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        .node-group:hover .node-label { opacity: 1; }
+
+        .link { transition: stroke 0.3s ease, stroke-width 0.3s ease; }
+        .node-suspicious { filter: drop-shadow(0 0 8px rgba(153, 27, 27, 0.4)); }
+    </style>
+</head>
+<body class="selection:bg-sky-100">
+
+    <header class="bg-white/80 backdrop-blur-xl border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-[1700px] mx-auto px-10 h-24 flex items-center justify-between">
+            <div class="flex items-center gap-6">
+                <div class="bg-sky-600 p-3 rounded-2xl shadow-xl shadow-sky-100">
+                    <i data-lucide="shield-check" class="w-7 h-7 text-white"></i>
+                </div>
+                <div class="flex flex-col border-l border-slate-200 pl-6">
+                    <h1 class="text-2xl font-black text-slate-900 tracking-tighter uppercase">AssetCare</h1>
+                    <p class="text-[10px] font-bold text-slate-400 tracking-[0.3em] uppercase">V4 Forensic Intelligence</p>
+                </div>
+            </div>
+            
+            <div id="navControls" class="hidden flex items-center gap-6">
+                <div class="flex items-center gap-6 text-[10px] font-bold text-slate-400 uppercase tracking-widest pr-8 border-r border-slate-200">
+                    <span class="flex items-center gap-2 text-emerald-600 font-black"><i data-lucide="shield" class="w-3.5 h-3.5"></i> ENCRYPTED VAULT</span>
+                </div>
+                <button id="downloadReport" class="flex items-center gap-2.5 px-6 py-3 bg-slate-900 hover:bg-slate-800 rounded-xl text-[11px] font-bold uppercase tracking-widest text-white transition-all shadow-lg shadow-slate-200">
+                    <i data-lucide="download" class="w-4 h-4 text-sky-400"></i> Export Audit
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-[1700px] mx-auto p-10">
+        
+        <!-- Upload State -->
+        <div id="welcomeState" class="flex flex-col items-center justify-center min-h-[60vh] py-20">
+            <div class="relative w-36 h-36 bg-white rounded-[2.5rem] border border-slate-100 flex items-center justify-center shadow-2xl mb-12">
+                <div class="scan-beam"></div>
+                <i data-lucide="activity" class="w-16 h-16 text-sky-600"></i>
+            </div>
+
+            <div class="text-center space-y-4 mb-14">
+                <h2 class="text-6xl font-black text-slate-900 tracking-tight">Financial <span class="text-sky-600">Forensics.</span></h2>
+                <p class="text-slate-500 text-lg font-medium max-w-xl mx-auto">Reconstruct transaction topology and identify muling rings using directed graph traversal.</p>
+            </div>
+
+            <div id="dropZone" class="drop-zone w-full max-w-2xl p-20 rounded-[3rem] bg-white shadow-xl flex flex-col items-center cursor-pointer group">
+                <div class="w-20 h-20 bg-sky-50 rounded-3xl flex items-center justify-center text-sky-600 mb-8 group-hover:scale-110 transition-transform">
+                    <i data-lucide="file-up" class="w-10 h-10"></i>
+                </div>
+                <p class="text-xl font-bold text-slate-800">Drag transaction CSV here</p>
+                <p class="text-sm text-slate-400 font-medium mt-1 mb-10">Sender ID, Receiver ID, Amount, Timestamp required</p>
+                
+                <label class="px-12 py-4 bg-slate-900 text-white rounded-2xl text-xs font-black uppercase tracking-widest cursor-pointer hover:bg-slate-800 shadow-xl transition-all">
+                    Browse Files
+                    <input type="file" id="csvUpload" accept=".csv" class="hidden">
+                </label>
+            </div>
+            <div id="errorBox" class="hidden mt-10 text-rose-600 font-mono text-xs bg-rose-50 px-8 py-4 rounded-2xl border border-rose-100 shadow-sm whitespace-pre-line"></div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loadingState" class="hidden flex flex-col items-center justify-center py-40">
+            <div class="w-24 h-24 border-[10px] border-sky-50 border-t-sky-600 rounded-full animate-spin mb-10"></div>
+            <h3 class="text-2xl font-black text-slate-900 tracking-tight uppercase">Analyzing Network Topology</h3>
+            <p class="text-slate-400 text-xs font-bold tracking-[0.4em] uppercase mt-2">Scanning temporal cycles and fan patterns...</p>
+        </div>
+
+        <!-- Dashboard -->
+        <div id="dashboard" class="hidden space-y-10">
+            
+            <!-- Horizontal Metrics Row -->
+            <div id="metricContainer" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+
+            <div class="grid grid-cols-12 gap-10">
+                <!-- Sidebar: Risk Queue (Left) -->
+                <div class="col-span-12 lg:col-span-3 space-y-10">
+                    <div class="institutional-card rounded-[3rem] h-[800px] flex flex-col overflow-hidden">
+                        <div class="p-8 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
+                            <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">Risk Queue</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Live Scan</span>
+                                <div class="w-2.5 h-2.5 rounded-full bg-slate-400 animate-pulse"></div>
+                            </div>
+                        </div>
+                        <div id="riskQueue" class="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-3 bg-white"></div>
+                    </div>
+                </div>
+
+                <!-- Main Content: Graph & Dossier (Right) -->
+                <div class="col-span-12 lg:col-span-9 space-y-10">
+                    
+                    <!-- Analysis Toggle & Area -->
+                    <div class="institutional-card rounded-[3.5rem] relative min-h-[800px] overflow-hidden">
+                        <div class="absolute top-8 left-8 z-10 flex gap-2 p-2 bg-white/90 backdrop-blur-2xl rounded-2xl border border-slate-200 shadow-sm">
+                            <button id="btnVisual" class="px-8 py-3 rounded-xl text-[10px] font-black tracking-widest tab-active uppercase transition-all">Interactive Graph</button>
+                            <button id="btnLedger" class="px-8 py-3 rounded-xl text-[10px] font-black tracking-widest text-slate-500 uppercase transition-all">Ring Ledger</button>
+                        </div>
+
+                        <div id="visualArea" class="h-[800px] w-full bg-slate-50/20"></div>
+                        
+                        <div id="ledgerArea" class="hidden p-16 h-[800px] overflow-y-auto custom-scrollbar bg-white">
+                            <table class="w-full text-left border-separate border-spacing-y-4">
+                                <thead>
+                                    <tr class="text-[11px] font-black uppercase text-slate-400 border-b border-slate-100 sticky top-0 bg-white">
+                                        <th class="pb-6">Ring ID</th>
+                                        <th class="pb-6">Topology</th>
+                                        <th class="pb-6">Members</th>
+                                        <th class="pb-6 text-center">Size</th>
+                                        <th class="pb-6">Risk</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ringBody" class="text-sm"></tbody>
+                            </table>
+                        </div>
+
+                        <!-- Legend Overlay -->
+                        <div class="absolute bottom-8 right-8 flex flex-col gap-3 p-6 bg-white/90 backdrop-blur-xl rounded-3xl border border-slate-200 shadow-xl">
+                            <div class="flex items-center gap-3">
+                                <div class="w-3 h-3 rounded-full bg-[#0f172a]"></div>
+                                <span class="text-[10px] font-black text-slate-800 uppercase tracking-widest">Normal Account</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-3.5 h-3.5 rounded-full bg-rose-800 shadow-sm"></div>
+                                <span class="text-[10px] font-black text-rose-800 uppercase tracking-widest">Ring Member</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-0.5 bg-rose-800"></div>
+                                <span class="text-[10px] font-black text-rose-800 uppercase tracking-widest">Ring Link</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-0.5 bg-[#1e293b]"></div>
+                                <span class="text-[10px] font-black text-slate-500 uppercase tracking-widest">Standard Link</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dossier Detail -->
+                    <div id="dossier" class="hidden institutional-card p-16 rounded-[4rem] relative overflow-hidden bg-white">
+                        <div class="absolute top-0 right-0 p-12 opacity-5 pointer-events-none">
+                            <i data-lucide="fingerprint" class="w-40 h-40"></i>
+                        </div>
+                        <div class="flex justify-between items-start mb-12 relative z-10">
+                            <div>
+                                <span class="text-[11px] font-black text-slate-400 uppercase tracking-[0.4em]">Forensic Investigation</span>
+                                <h4 id="dossierId" class="text-5xl font-mono font-black text-slate-900 mt-2 tracking-tighter"></h4>
+                            </div>
+                            <button id="closeDossier" class="p-4 bg-slate-100 text-slate-600 rounded-full hover:bg-slate-200 transition-all">
+                                <i data-lucide="x" class="w-6 h-6"></i>
+                            </button>
+                        </div>
+                        <div id="dossierStats" class="grid grid-cols-1 md:grid-cols-3 gap-8 relative z-10"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_URL = "http://localhost:8000/upload"; 
+        let forensicData = null;
+        let rawTransactions = [];
+
+        const csvInput = document.getElementById('csvUpload');
+        const dropZone = document.getElementById('dropZone');
+
+        dropZone.onclick = () => csvInput.click();
+        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('drop-zone--over'); };
+        dropZone.ondragleave = () => dropZone.classList.remove('drop-zone--over');
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone--over');
+            if(e.dataTransfer.files.length) handleFileUpload(e.dataTransfer.files[0]);
+        };
+        csvInput.onchange = (e) => { if(e.target.files.length) handleFileUpload(e.target.files[0]); };
+
+        async function handleFileUpload(file) {
+            if (!file.name.endsWith('.csv')) { showErrorMessage("Unsupported format. Please upload a standard CSV."); return; }
+            
+            document.getElementById('welcomeState').classList.add('hidden');
+            document.getElementById('loadingState').classList.remove('hidden');
+            document.getElementById('errorBox').classList.add('hidden');
+            
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await fetch(API_URL, { method: 'POST', body: formData });
+                if(!res.ok) {
+                    const error = await res.json();
+                    throw new Error(error.detail || "Engine analysis failed.");
+                }
+                forensicData = await res.json();
+
+                const text = await file.text();
+                parseLocalCSV(text);
+
+                renderUI(forensicData);
+            } catch (err) {
+                document.getElementById('welcomeState').classList.remove('hidden');
+                let userMsg = `ENGINE ERROR: ${err.message}`;
+                if (err.message === "Failed to fetch") {
+                    userMsg = "ENGINE ERROR: Failed to connect to server. Ensure FastAPI is running on localhost:8000.";
+                }
+                showErrorMessage(userMsg);
+            } finally {
+                document.getElementById('loadingState').classList.add('hidden');
+            }
+        }
+
+        function parseLocalCSV(text) {
+            const lines = text.split('\n');
+            const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+            
+            const sIdx = headers.indexOf('sender_id');
+            const rIdx = headers.indexOf('receiver_id');
+            const aIdx = headers.indexOf('amount');
+
+            rawTransactions = [];
+            for(let i = 1; i < lines.length; i++) {
+                const cols = lines[i].split(',');
+                if(cols.length < 2) continue;
+                rawTransactions.push({
+                    source: cols[sIdx]?.trim(),
+                    target: cols[rIdx]?.trim(),
+                    amount: cols[aIdx]?.trim()
+                });
+            }
+        }
+
+        function showErrorMessage(msg) {
+            const eb = document.getElementById('errorBox');
+            eb.innerText = msg;
+            eb.classList.remove('hidden');
+        }
+
+        function renderUI(data) {
+            document.getElementById('dashboard').classList.remove('hidden');
+            document.getElementById('navControls').classList.remove('hidden');
+
+            const ringMemberSet = new Set();
+            data.fraud_rings.forEach(ring => {
+                ring.member_accounts.forEach(acc => ringMemberSet.add(acc));
+            });
+
+            // Metrics row
+            const metrics = [
+                { l: 'Entities Analyzed', v: data.summary.total_accounts_analyzed, i: 'users' },
+                { l: 'Suspicious Accounts', v: data.summary.suspicious_accounts_flagged, i: 'alert-circle', c: 'text-slate-600' },
+                { l: 'Detected Rings', v: data.summary.fraud_rings_detected, i: 'share-2', c: 'text-rose-600' }
+            ];
+            document.getElementById('metricContainer').innerHTML = metrics.map(m => `
+                <div class="institutional-card p-10 rounded-[2.5rem] flex flex-col gap-2">
+                    <div class="flex items-center gap-2 opacity-50">
+                        <i data-lucide="${m.i}" class="w-4 h-4 text-slate-500"></i>
+                        <span class="text-[9px] font-black uppercase tracking-widest">${m.l}</span>
+                    </div>
+                    <span class="text-5xl font-black italic font-mono ${m.c || 'text-slate-900'}">${m.v}</span>
+                </div>
+            `).join('');
+
+            // Risk Queue
+            document.getElementById('riskQueue').innerHTML = data.suspicious_accounts.map(acc => {
+                const isRingMember = ringMemberSet.has(acc.account_id);
+                return `
+                <button onclick="inspectAccount('${acc.account_id}')" class="w-full text-left p-6 bg-slate-50/50 rounded-[2rem] border border-slate-100 hover:border-sky-200 hover:shadow-lg transition-all group">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="font-mono text-sm font-bold text-slate-800">${acc.account_id}</span>
+                        <span class="px-2.5 py-1 rounded-lg ${isRingMember ? 'bg-rose-500 shadow-rose-100' : 'bg-[#0f172a] shadow-slate-100'} text-[10px] text-white font-black shadow-md">${acc.suspicion_score}%</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        ${acc.detected_patterns.map(p => `<span class="text-[8px] font-black uppercase bg-white px-2 py-0.5 border border-slate-100 text-slate-400 rounded-md">${p.replace(/_/g, ' ')}</span>`).join('')}
+                    </div>
+                </button>
+            `}).join('');
+
+            // Ring Ledger
+            document.getElementById('ringBody').innerHTML = data.fraud_rings.map(r => `
+                <tr class="hover:bg-slate-50 transition-colors group">
+                    <td class="py-5 font-mono font-bold text-sky-600 border-b border-slate-50">${r.ring_id}</td>
+                    <td class="py-5 font-black uppercase tracking-widest text-slate-500 border-b border-slate-50">${r.pattern_type.replace(/_/g, ' ')}</td>
+                    <td class="py-5 border-b border-slate-50">
+                        <div class="flex flex-wrap gap-1.5 max-w-md">
+                            ${r.member_accounts.map(m => `<span class="px-2 py-0.5 bg-slate-100 text-[10px] font-mono font-bold text-slate-600 rounded border border-slate-200">${m}</span>`).join('')}
+                        </div>
+                    </td>
+                    <td class="py-5 text-center font-bold text-slate-700 border-b border-slate-50 font-mono">${r.member_accounts.length}</td>
+                    <td class="py-5 font-black text-rose-500 text-2xl italic border-b border-slate-50">${r.risk_score}</td>
+                </tr>
+            `).join('');
+
+            // Graph Visualization
+            const nodes = [];
+            const links = [];
+            const nodeSet = new Set();
+            
+            rawTransactions.forEach(tx => {
+                if(!nodeSet.has(tx.source)) {
+                    nodes.push({ id: tx.source, suspicious: ringMemberSet.has(tx.source) });
+                    nodeSet.add(tx.source);
+                }
+                if(!nodeSet.has(tx.target)) {
+                    nodes.push({ id: tx.target, suspicious: ringMemberSet.has(tx.target) });
+                    nodeSet.add(tx.target);
+                }
+                
+                const isRingLink = ringMemberSet.has(tx.source) && ringMemberSet.has(tx.target);
+                links.push({ 
+                    source: tx.source, 
+                    target: tx.target, 
+                    amount: tx.amount,
+                    risky: isRingLink
+                });
+            });
+
+            startD3Graph(nodes, links);
+            lucide.createIcons();
+        }
+
+        function startD3Graph(nodes, links) {
+            const container = document.getElementById('visualArea');
+            container.innerHTML = ''; 
+            const width = container.clientWidth;
+            const height = 800;
+
+            const svg = d3.select("#visualArea").append("svg")
+                .attr("width", "100%")
+                .attr("height", height)
+                .call(d3.zoom().on("zoom", (e) => g.attr("transform", e.transform)));
+
+            const defs = svg.append("defs");
+            defs.append("marker")
+                .attr("id", "arrow-normal")
+                .attr("viewBox", "0 -5 10 10")
+                .attr("refX", 20).attr("refY", 0)
+                .attr("markerWidth", 5).attr("markerHeight", 5)
+                .attr("orient", "auto")
+                .append("path").attr("fill", "#1e293b").attr("d", "M0,-5L10,0L0,5");
+
+            defs.append("marker")
+                .attr("id", "arrow-danger")
+                .attr("viewBox", "0 -5 10 10")
+                .attr("refX", 25).attr("refY", 0)
+                .attr("markerWidth", 6).attr("markerHeight", 6)
+                .attr("orient", "auto")
+                .append("path").attr("fill", "#991b1b").attr("d", "M0,-5L10,0L0,5");
+
+            const g = svg.append("g");
+
+            const simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-350))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collide", d3.forceCollide(45));
+
+            const link = g.append("g").selectAll("line").data(links).join("line")
+                .attr("class", "link")
+                .attr("stroke", d => d.risky ? "#991b1b" : "#1e293b")
+                .attr("stroke-width", d => d.risky ? 2.5 : 1)
+                .attr("stroke-opacity", d => d.risky ? 1 : 0.4)
+                .attr("marker-end", d => d.risky ? "url(#arrow-danger)" : "url(#arrow-normal)");
+
+            const node = g.append("g").selectAll("g").data(nodes).join("g")
+                .attr("class", "node-group")
+                .attr("cursor", "pointer")
+                .on("click", (e, d) => inspectAccount(d.id));
+
+            node.append("circle")
+                .attr("r", d => d.suspicious ? 14 : 7)
+                .attr("fill", d => d.suspicious ? "#991b1b" : "#0f172a")
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 2)
+                .attr("class", d => d.suspicious ? "node-suspicious" : "");
+
+            node.append("text")
+                .attr("dy", 30)
+                .attr("text-anchor", "middle")
+                .attr("class", "node-label")
+                .text(d => d.id);
+
+            simulation.on("tick", () => {
+                link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        window.inspectAccount = (id) => {
+            const acc = forensicData.suspicious_accounts.find(a => a.account_id === id);
+            const dossier = document.getElementById('dossier');
+            dossier.classList.remove('hidden');
+            document.getElementById('dossierId').innerText = id;
+            
+            document.getElementById('dossierStats').innerHTML = `
+                <div class="bg-slate-50 p-10 rounded-[2.5rem] border border-slate-100">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Risk Assessment</p>
+                    <p class="text-4xl font-black italic font-mono ${acc ? (acc.suspicion_score > 50 ? 'text-rose-600' : 'text-slate-900') : 'text-emerald-600'}">${acc ? acc.suspicion_score + '%' : 'LOW'}</p>
+                </div>
+                <div class="bg-slate-50 p-10 rounded-[2.5rem] border border-slate-100 col-span-2">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Topology Flags</p>
+                    <p class="text-xl font-bold uppercase tracking-tight text-slate-700">${acc ? acc.detected_patterns.join(' • ').replace(/_/g, ' ') : 'NORMAL BEHAVIOR DETECTED'}</p>
+                </div>
+                <div class="bg-slate-50 p-10 rounded-[2.5rem] border border-slate-100">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Ring Association</p>
+                    <p class="text-2xl font-black text-slate-900 mono uppercase">${acc ? (acc.ring_ids?.join(', ') || 'UNLINKED') : 'UNLINKED'}</p>
+                </div>
+            `;
+            dossier.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+
+        document.getElementById('btnVisual').onclick = () => {
+            document.getElementById('visualArea').classList.remove('hidden');
+            document.getElementById('ledgerArea').classList.add('hidden');
+            document.getElementById('btnVisual').classList.add('tab-active');
+            document.getElementById('btnLedger').classList.remove('tab-active');
+        };
+        document.getElementById('btnLedger').onclick = () => {
+            document.getElementById('visualArea').classList.add('hidden');
+            document.getElementById('ledgerArea').classList.remove('hidden');
+            document.getElementById('btnLedger').classList.add('tab-active');
+            document.getElementById('btnVisual').classList.remove('tab-active');
+        };
+        document.getElementById('closeDossier').onclick = () => document.getElementById('dossier').classList.add('hidden');
+        
+        document.getElementById('downloadReport').onclick = () => {
+            if(!forensicData) return;
+            const blob = new Blob([JSON.stringify(forensicData, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `AssetCare_Audit_Report_${Date.now()}.json`;
+            a.click();
+        };
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
